@@ -1,15 +1,8 @@
 import { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 
-export interface AuthRequest extends Request {
-  user?: {
-    userId: string;
-    email: string;
-  };
-}
-
 export function requireAuth(
-  req: AuthRequest,
+  req: Request,
   res: Response,
   next: NextFunction
 ) {
@@ -32,7 +25,8 @@ export function requireAuth(
     if (
       typeof payload === 'string' ||
       typeof payload.userId !== 'string' ||
-      typeof payload.email !== 'string'
+      typeof payload.email !== 'string' ||
+      payload.type !== 'access'
     ) {
       return res.status(401).json({
         error: 'Invalid access token',

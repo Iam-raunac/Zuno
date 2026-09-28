@@ -14,7 +14,9 @@ model User {
   createdAt    DateTime @default(now())
 
   // One user can have multiple login sessions
-  sessions Session[]
+  sessions          Session[]
+  memberships       Membership[]
+  createdWorkspaces Workspace[]  @relation("WorkspaceCreator")
 }
 
 model Session {
@@ -32,4 +34,43 @@ model Session {
   // Make session lookup faster
   @@index([userId, revokedAt])
   @@index([expiresAt])
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  MEMBER
+  VIEWER
+}
+
+model Workspace {
+  id          String   @id @default(uuid())
+  name        String
+  slug        String   @unique
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Creator audit ke liye alag relation; permissions Membership se milengi.
+  createdBy   User         @relation("WorkspaceCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  memberships Membership[]
+
+  @@index([createdById])
+}
+
+model Membership {
+  id          String        @id @default(uuid())
+  userId      String
+  workspaceId String
+  role        WorkspaceRole @default(MEMBER)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  // Ek user ek workspace mein sirf ek membership rakh sakta hai.
+  @@unique([userId, workspaceId])
+  @@index([workspaceId, role])
+  @@index([userId])
 }
