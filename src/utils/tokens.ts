@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 
 // Refresh token ke verified payload ka structure
@@ -43,7 +43,8 @@ export function createRefreshToken(userId: string, sessionId: string) {
       type: 'refresh',
     },
     getRequiredSecret('JWT_REFRESH_SECRET'),
-    { expiresIn: '7d' }
+    // Same-second rotations still produce different tokens.
+    { expiresIn: '7d', jwtid: randomUUID(), algorithm: 'HS256' }
   );
 }
 
@@ -51,7 +52,8 @@ export function createRefreshToken(userId: string, sessionId: string) {
 export function verifyRefreshToken(token: string): RefreshTokenPayload {
   const payload = jwt.verify(
     token,
-    getRequiredSecret('JWT_REFRESH_SECRET')
+    getRequiredSecret('JWT_REFRESH_SECRET'),
+    { algorithms: ['HS256'] }
   );
 
   if (
