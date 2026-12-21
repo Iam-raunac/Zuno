@@ -70,7 +70,7 @@ export async function login(req: Request, res: Response) {
   });
 
   res.cookie('refreshToken', refreshToken, refreshCookieOptions);
-  return res.json({ accessToken });
+  return res.set('Cache-Control', 'no-store').json({ accessToken });
 }
 
 export async function refresh(req: Request, res: Response) {
@@ -80,8 +80,14 @@ export async function refresh(req: Request, res: Response) {
     throw new AppError(401, 'Refresh token required');
   }
 
+  let payload;
   try {
-    const payload = verifyRefreshToken(refreshToken);
+    payload = verifyRefreshToken(refreshToken);
+  } catch {
+    res.clearCookie('refreshToken', clearRefreshCookieOptions);
+    throw new AppError(401, 'Invalid or expired refresh token');
+  }
+  try {
     const session = await prisma.session.findUnique({
       where: { id: payload.sessionId },
       include: { user: true },
@@ -126,12 +132,12 @@ export async function refresh(req: Request, res: Response) {
     }
 
     res.cookie('refreshToken', nextRefreshToken, refreshCookieOptions);
-    return res.json({ accessToken });
+    return res.set('Cache-Control', 'no-store').json({ accessToken });
   } catch (error) {
-    res.clearCookie('refreshToken', clearRefreshCookieOptions);
-
-    if (error instanceof AppError) throw error;
-    throw new AppError(401, 'Invalid or expired refresh token');
+    if (error instanceof AppError && error.statusCode === 401) {
+      res.clearCookie('refreshToken', clearRefreshCookieOptions);
+    }
+    throw error;
   }
 }
 
@@ -139,8 +145,13 @@ export async function logout(req: Request, res: Response) {
   const refreshToken = req.cookies.refreshToken as string | undefined;
 
   if (refreshToken) {
+    let payload;
     try {
-      const payload = verifyRefreshToken(refreshToken);
+      payload = verifyRefreshToken(refreshToken);
+    } catch {
+      // Invalid/missing cookie still results in a client-side logout.
+    }
+    if (payload) {
       await prisma.session.updateMany({
         where: {
           id: payload.sessionId,
@@ -150,8 +161,6 @@ export async function logout(req: Request, res: Response) {
         },
         data: { revokedAt: new Date() },
       });
-    } catch {
-      // Logout idempotent hai: invalid token par bhi final state logged-out rahegi.
     }
   }
 

@@ -19,7 +19,8 @@ export function requireAuth(
   try {
     const payload = jwt.verify(
       token,
-      process.env.JWT_ACCESS_SECRET as string
+      process.env.JWT_ACCESS_SECRET as string,
+      { algorithms: ['HS256'] }
     );
 
     if (

@@ -16,10 +16,12 @@ import {
   workspaceParamsSchema,
 } from '../schemas/workspace.schemas';
 import { asyncHandler } from '../utils/asyncHandler';
+import { teamRouter } from '../workspace/teamRoutes';
 
 export const workspaceRouter = Router();
 
 workspaceRouter.use(requireAuth);
+workspaceRouter.use('/:workspaceId', teamRouter);
 
 workspaceRouter.post('/', validate(createWorkspaceSchema), asyncHandler(createWorkspace));
 workspaceRouter.get('/', asyncHandler(listWorkspaces));

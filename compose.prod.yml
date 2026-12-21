@@ -1,0 +1,77 @@
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+x-api-env: &api-env
+  DATABASE_URL: postgresql://zuno:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/zuno
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET}
+  JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Set JWT_REFRESH_SECRET}
+  REDIS_URL: redis://redis:6379
+  TRUST_PROXY: "1"
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_DB: zuno
+      POSTGRES_USER: zuno
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zuno -d zuno"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    logging: *logging
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  migrate:
+    profiles: [ops]
+    build: { context: ., target: migration }
+    environment: *api-env
+    networks: [data]
+    depends_on:
+      postgres: { condition: service_healthy }
+  app:
+    build: { context: ., target: runtime }
+    restart: unless-stopped
+    logging: *logging
+    environment: *api-env
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    networks: [edge, data]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 4s
+      retries: 4
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      ZUNO_DOMAIN: ${ZUNO_DOMAIN:?Set ZUNO_DOMAIN}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    networks: [edge]
+    depends_on:
+      app: { condition: service_healthy }
+volumes:
+  pgdata:
+  caddydata:
+  caddyconfig:
+networks:
+  edge:
+  data: { internal: true }

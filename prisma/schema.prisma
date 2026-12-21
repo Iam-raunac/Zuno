@@ -54,6 +54,8 @@ model Workspace {
   // Creator audit ke liye alag relation; permissions Membership se milengi.
   createdBy   User         @relation("WorkspaceCreator", fields: [createdById], references: [id], onDelete: Restrict)
   memberships Membership[]
+  invitations Invitation[]
+  activity AuditEvent[]
 
   @@index([createdById])
 }
@@ -73,4 +75,31 @@ model Membership {
   @@unique([userId, workspaceId])
   @@index([workspaceId, role])
   @@index([userId])
+}
+
+model Invitation {
+  id          String        @id @default(uuid())
+  workspaceId String
+  email       String
+  role        WorkspaceRole
+  tokenHash   String        @unique
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime      @default(now())
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+}
+
+model AuditEvent {
+  id          String    @id @default(uuid())
+  workspaceId String
+  actorEmail  String
+  action      String
+  target      String
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
 }
